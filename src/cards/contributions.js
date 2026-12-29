@@ -2,6 +2,7 @@
 
 import { Card } from "../common/Card.js";
 import { getCardColors } from "../common/color.js";
+import { encodeHTML } from "../common/html.js";
 
 /**
  * Render a contribution activity graph SVG.
@@ -39,19 +40,21 @@ const renderContributionsCard = (contributions, options = {}) => {
     theme: themeName || "default",
   });
 
+  const weeks = contributions.weeks || [];
+  const totalContributions = contributions.totalContributions || 0;
+
   const CELL_SIZE = 11;
   const CELL_GAP = 2;
   const LABEL_WIDTH = 30;
   const DAYS = 7;
-  const GRAPH_W = 53 * (CELL_SIZE + CELL_GAP);
+  const WEEK_COUNT = Math.max(53, weeks.length);
+  const GRAPH_W = WEEK_COUNT * (CELL_SIZE + CELL_GAP);
   const TOTAL_W = LABEL_WIDTH + GRAPH_W + 30;
-  const TITLE_H = hide_title ? 0 : 45;
+  const TITLE_H = 45;
+  const MONTH_H = 16;
   const LEGEND_H = 25;
   const GRAPH_H = DAYS * (CELL_SIZE + CELL_GAP);
-  const TOTAL_H = TITLE_H + GRAPH_H + LEGEND_H + 10;
-
-  const weeks = contributions.weeks || [];
-  const totalContributions = contributions.totalContributions || 0;
+  const TOTAL_H = TITLE_H + MONTH_H + GRAPH_H + LEGEND_H + 10;
 
   // Blue scale matching #3178C6 brand color
   const LEVEL_COLORS = ["#ebedf0", "#c8d9f0", "#7aadde", "#3178C6", "#1a4f8a"];
@@ -75,8 +78,9 @@ const renderContributionsCard = (contributions, options = {}) => {
       const level = getLevel(count);
       const x = LABEL_WIDTH + week * (CELL_SIZE + CELL_GAP);
       const y = day * (CELL_SIZE + CELL_GAP);
+      const tooltip = encodeHTML(`${count} contributions on ${dayData.date}`);
       cells += `<rect x="${x}" y="${y}" width="${CELL_SIZE}" height="${CELL_SIZE}" rx="2" fill="${LEVEL_COLORS[level]}">
-        <title>${count} contributions on ${dayData.date}</title>
+        <title>${tooltip}</title>
       </rect>\n`;
     }
   }
@@ -87,43 +91,76 @@ const renderContributionsCard = (contributions, options = {}) => {
   for (let d = 0; d < DAYS; d++) {
     if (!dayLabels[d]) continue;
     const y = d * (CELL_SIZE + CELL_GAP) + CELL_SIZE - 3;
-    dayLabelSvg += `<text x="0" y="${y}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10" fill="${colors.textColor}">${dayLabels[d]}</text>\n`;
+    dayLabelSvg += `<text x="0" y="${y}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10" fill="${colors.textColor}">${encodeHTML(dayLabels[d])}</text>\n`;
   }
 
   // Month labels
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
   let monthLabelSvg = "";
   let lastMonth = -1;
+  let lastLabelX = -Infinity;
+  const MIN_MONTH_GAP = 26;
   for (let w = 0; w < weeks.length; w++) {
     const firstDay = weeks[w]?.contributionDays?.[0];
     if (!firstDay) continue;
     const date = new Date(firstDay.date + "T12:00:00Z");
     const month = date.getMonth();
+    if (Number.isNaN(month) || !months[month]) continue;
     if (month !== lastMonth) {
+      // Skip 1-week partial starting month so the next month label doesn't collide
+      if (w === 0 && weeks[1]?.contributionDays?.[0]) {
+        const nextMonth = new Date(
+          weeks[1].contributionDays[0].date + "T12:00:00Z",
+        ).getMonth();
+        if (nextMonth !== month) {
+          lastMonth = month;
+          continue;
+        }
+      }
       lastMonth = month;
       const x = LABEL_WIDTH + w * (CELL_SIZE + CELL_GAP);
-      monthLabelSvg += `<text x="${x}" y="-6" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10" fill="${colors.textColor}">${months[month]}</text>\n`;
+      if (x - lastLabelX >= MIN_MONTH_GAP) {
+        lastLabelX = x;
+        monthLabelSvg += `<text x="${x}" y="-6" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10" fill="${colors.textColor}">${encodeHTML(months[month])}</text>\n`;
+      }
     }
   }
 
-  // Footer: total + legend
+  // Footer: total + legend (unified vertical baseline)
   const footerY = GRAPH_H + 14;
+  const footerTextY = footerY + 9;
   const legendX = TOTAL_W - 30 - LEVEL_COLORS.length * (CELL_SIZE + 3);
-  let footerSvg = `<text x="0" y="${footerY + 1}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="${colors.textColor}">${totalContributions} contributions in the last year</text>`;
-  footerSvg += `<text x="${legendX - 32}" y="${footerY + 8}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10" fill="${colors.textColor}">Less</text>`;
+  const totalText = encodeHTML(
+    `${totalContributions} contributions in the last year`,
+  );
+  let footerSvg = `<text x="0" y="${footerTextY}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" fill="${colors.textColor}">${totalText}</text>`;
+  footerSvg += `<text x="${legendX - 32}" y="${footerTextY}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10" fill="${colors.textColor}">${encodeHTML("Less")}</text>`;
   for (let lv = 0; lv < LEVEL_COLORS.length; lv++) {
     const lx = legendX + lv * (CELL_SIZE + 3);
     footerSvg += `<rect x="${lx}" y="${footerY}" width="${CELL_SIZE}" height="${CELL_SIZE}" rx="2" fill="${LEVEL_COLORS[lv]}" />`;
   }
-  footerSvg += `<text x="${legendX + LEVEL_COLORS.length * (CELL_SIZE + 3) + 3}" y="${footerY + 8}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10" fill="${colors.textColor}">More</text>`;
+  footerSvg += `<text x="${legendX + LEVEL_COLORS.length * (CELL_SIZE + 3) + 3}" y="${footerTextY}" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="10" fill="${colors.textColor}">${encodeHTML("More")}</text>`;
 
   const body = `
-    <svg x="15" y="0">
+    <g transform="translate(15, ${MONTH_H})">
       ${monthLabelSvg}
       ${dayLabelSvg}
       ${cells}
       ${footerSvg}
-    </svg>
+    </g>
   `;
 
   const card = new Card({

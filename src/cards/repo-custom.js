@@ -7,7 +7,7 @@ import { kFormatter } from "../common/fmt.js";
 import { encodeHTML } from "../common/html.js";
 import { I18n } from "../common/I18n.js";
 import { icons } from "../common/icons.js";
-import { parseEmojis, parseArray } from "../common/ops.js";
+import { clampValue, parseEmojis, parseArray } from "../common/ops.js";
 import {
   flexLayout,
   measureText,
@@ -17,15 +17,17 @@ import {
 import { repoCardLocales } from "../translations.js";
 
 const ICON_SIZE = 16;
-const DESCRIPTION_MAX_LINES = 3;
+const DEFAULT_DESCRIPTION_MAX_LINES = 3;
+const MIN_DESCRIPTION_LINES = 1;
+const MAX_DESCRIPTION_LINES = 6;
 
 // 技术栈颜色映射
 const TECH_COLORS = {
   TypeScript: "#3178C6",
-  JavaScript: "#F7DF1E",
+  JavaScript: "#B59400",
   Go: "#00ADD8",
   Python: "#3776AB",
-  React: "#61DAFB",
+  React: "#087EA4",
   Vue: "#4FC08D",
   Wails: "#00ADD8",
   Gin: "#00ADD8",
@@ -37,6 +39,18 @@ const TECH_COLORS = {
   SQLite: "#003B57",
   Docker: "#2496ED",
   "Node.js": "#339933",
+  Rust: "#B7410E",
+  Flutter: "#02569B",
+  "C#": "#512BD4",
+  Godot: "#478CBF",
+  Wayland: "#B57B00",
+  GTK4: "#4A86CF",
+  Cloudflare: "#F38020",
+  Astro: "#FF5D01",
+  Typst: "#239DAD",
+  Vite: "#646CFF",
+  "AI Copilot": "#6E40C9",
+  TUI: "#00ADD8",
 };
 
 const getBadgeSVG = (label, textColor) => `
@@ -59,18 +73,18 @@ const getBadgeSVG = (label, textColor) => `
  * @param {string[]} techStack - 技术栈数组
  * @param {object} colors - 颜色配置
  * @param {number} cardWidth - 卡片动态宽度
- * @returns {string} 技术栈SVG
+ * @returns {{ nodes: string, totalHeight: number }} 技术栈SVG及总高度
  */
 const createTechStackNodes = (techStack, colors, cardWidth) => {
   if (!techStack || techStack.length === 0) {
-    return "";
+    return { nodes: "", totalHeight: 0 };
   }
 
   const gap = 10;
   const padding = 16; // 按钮内部左右padding
   const fontSize = 11;
   const leftMargin = 25;
-  const maxWidth = cardWidth - leftMargin - leftMargin; // 可用宽度
+  const maxWidth = cardWidth - leftMargin * 2; // 可用宽度
   const lineHeight = 28; // 每行高度（22按钮 + 6间距）
 
   // 估算技术名称的渲染宽度
@@ -100,18 +114,10 @@ const createTechStackNodes = (techStack, colors, cardWidth) => {
       const techWidth = getTechWidth(tech);
       const newX = currentX + techWidth;
 
-      // 参考简介的换行逻辑：检查右边距是否小于左边距
-      if (currentX > 0) {
-        // 不是行首
-        const textWidthAfterAdding = newX;
-        const rightMargin = maxWidth - textWidthAfterAdding;
-
-        // 如果右边距 < 左边距，换行
-        if (rightMargin < leftMargin) {
-          currentX = 0;
-          currentY += lineHeight;
-          lines++;
-        }
+      if (currentX > 0 && newX > maxWidth) {
+        currentX = 0;
+        currentY += lineHeight;
+        lines++;
       }
 
       const x = currentX;
@@ -162,10 +168,18 @@ const renderRepoCard = (repo, options = {}) => {
     border_radius,
     border_color,
     locale,
-
+    description_lines_count,
     tech_stack, // 新增：技术栈参数
     fixed_height, // 新增：固定高度参数
   } = options;
+
+  const parsedDescLines =
+    description_lines_count !== undefined && description_lines_count !== null
+      ? Number.parseInt(String(description_lines_count), 10)
+      : NaN;
+  const descriptionMaxLines = Number.isFinite(parsedDescLines)
+    ? clampValue(parsedDescLines, MIN_DESCRIPTION_LINES, MAX_DESCRIPTION_LINES)
+    : DEFAULT_DESCRIPTION_MAX_LINES;
 
   const header = show_owner ? nameWithOwner : name;
   const langName = (primaryLanguage && primaryLanguage.name) || "Unspecified";
@@ -272,13 +286,13 @@ const renderRepoCard = (repo, options = {}) => {
   let wordIndex = 0;
   const maxLineWidth = cardWidth - leftMargin - rightMargin; // 每行的最大宽度
 
-  while (wordIndex < words.length && lines.length < DESCRIPTION_MAX_LINES) {
+  while (wordIndex < words.length && lines.length < descriptionMaxLines) {
     const word = words[wordIndex];
     const wordWidth = getTextWidth(word.text);
     const newWidth = currentWidth + wordWidth;
 
     // 最后一行需要为省略号预留空间
-    const isLastLine = lines.length === DESCRIPTION_MAX_LINES - 1;
+    const isLastLine = lines.length === descriptionMaxLines - 1;
     const effectiveMaxWidth = isLastLine
       ? maxLineWidth - ellipsisWidth
       : maxLineWidth;
@@ -324,7 +338,7 @@ const renderRepoCard = (repo, options = {}) => {
 
   // 处理最后一行
   if (currentLine.trim()) {
-    if (lines.length >= DESCRIPTION_MAX_LINES) {
+    if (lines.length >= descriptionMaxLines) {
       // 已经达到最大行数，截断最后一行并加省略号
       lines[lines.length - 1] = lines[lines.length - 1].trimEnd() + "...";
     } else {
@@ -336,19 +350,20 @@ const renderRepoCard = (repo, options = {}) => {
     }
   } else if (lines.length > 0) {
     // currentLine 为空，但还有未处理的单词
-    if (wordIndex < words.length || lines.length >= DESCRIPTION_MAX_LINES) {
+    if (wordIndex < words.length) {
       if (!lines[lines.length - 1].endsWith("...")) {
         lines[lines.length - 1] = lines[lines.length - 1].trimEnd() + "...";
       }
     }
   }
 
-  const multiLineDescription = lines.filter((line) => line.length > 0);
+  const multiLineDescription = lines
+    .filter((line) => line.length > 0)
+    .slice(0, descriptionMaxLines);
 
-  // 强制限制为最多3行
   const descriptionLinesCount = Math.min(
     multiLineDescription.length,
-    DESCRIPTION_MAX_LINES,
+    descriptionMaxLines,
   );
 
   const descriptionSvg = multiLineDescription
@@ -356,7 +371,11 @@ const renderRepoCard = (repo, options = {}) => {
     .join("");
 
   // 解析技术栈
-  const techStackArray = tech_stack ? parseArray(tech_stack) : [];
+  const techStackArray = tech_stack
+    ? parseArray(tech_stack)
+        .map((item) => item.trim())
+        .filter(Boolean)
+    : [];
   const hasTechStack = techStackArray.length > 0;
 
   const i18n = new I18n({
@@ -386,22 +405,23 @@ const renderRepoCard = (repo, options = {}) => {
   // Star/Fork行: ~20px
   // 上下边距和间距: ~35px (顶部) + 15px (底部)
   const titleHeight = 55;
+  const descriptionY = 2;
   const descriptionHeight = descriptionLinesCount * 16; // 每行描述16px
-  const techStackGap = hasTechStack ? 8 : 0; // 技术栈上方间距
-  const starForkGap = 12; // Star/Fork上方间距
-  const starForkHeight = 20; // Star/Fork行高度
-  const bottomPadding = 15; // 底部padding
+  const techStackGap = hasTechStack ? 14 : 0; // 技术栈上方间距
+  const starForkGap = 16; // Star/Fork上方间距
+  const bottomPadding = 16; // 底部padding
 
-  const calculatedHeight =
-    titleHeight +
-    descriptionHeight +
-    techStackGap +
-    techStackResult.totalHeight +
-    starForkGap +
-    starForkHeight +
-    bottomPadding;
+  const naturalTechStackY = descriptionY + descriptionHeight + techStackGap;
+  const naturalStarForkY = hasTechStack
+    ? naturalTechStackY + techStackResult.totalHeight + starForkGap
+    : descriptionY + descriptionHeight + starForkGap;
 
-  const height = fixed_height || calculatedHeight;
+  const calculatedHeight = titleHeight + naturalStarForkY + bottomPadding;
+
+  const hasFixedHeight = Number.isFinite(fixed_height) && fixed_height > 0;
+  const height = hasFixedHeight
+    ? Math.max(fixed_height, calculatedHeight)
+    : calculatedHeight;
 
   // 当有技术栈时，不显示主要语言
   const svgLanguage =
@@ -413,7 +433,7 @@ const renderRepoCard = (repo, options = {}) => {
   const totalForks = kFormatter(forkCount);
   const svgStars = iconWithLabel(
     icons.star,
-    totalStars,
+    String(totalStars),
     "stargazers",
     ICON_SIZE,
   );
@@ -487,17 +507,14 @@ const renderRepoCard = (repo, options = {}) => {
     .tech-label { font: 500 11px 'Segoe UI', Ubuntu, Sans-Serif; }
   `);
 
-  // 使用相对内容区域的位置计算（内容区域从 Y=55 开始，即标题下方）
-  // 描述文本起始位置：标题下方留 10px 间距
-  const descriptionY = 10;
+  // 固定高度模式下将技术栈与底部 Star/Fork 贴底对齐，保持多卡片并排齐整
+  const starForkY = hasFixedHeight
+    ? Math.max(naturalStarForkY, height - titleHeight - bottomPadding)
+    : naturalStarForkY;
 
-  // 技术栈位置：描述文本下方，每行描述 16px + 8px 间距
-  const techStackY = descriptionY + descriptionHeight + techStackGap;
-
-  // Star/Fork 位置：技术栈下方 + 间距，如果没有技术栈则在描述下方
-  const starForkY = hasTechStack
-    ? techStackY + techStackResult.totalHeight + starForkGap
-    : descriptionY + descriptionHeight + starForkGap;
+  const techStackY = hasFixedHeight && hasTechStack
+    ? Math.max(naturalTechStackY, starForkY - starForkGap - techStackResult.totalHeight)
+    : naturalTechStackY;
 
   const techStackSVG = hasTechStack
     ? `

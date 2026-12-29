@@ -113,12 +113,43 @@ jobs:
             done <<< "$PARAM_KEYS"
             
             # 发起请求（-G 把 --data-urlencode 转为 query string）
-            curl -s -G "${BASE_URL}${ENDPOINT}" "${ARGS[@]}" -o "cards/${FILENAME}"
+            curl -fsS -G "${BASE_URL}${ENDPOINT}" "${ARGS[@]}" -o "cards/${FILENAME}"
             
             echo "✓ Generated cards/${FILENAME}"
           done
           
-          echo "All cards generated successfully"
+          # 校验所有生成的 SVG，防止坏图或错误卡片覆盖线上
+          echo "Validating generated cards..."
+          FAILED=0
+          for i in $(seq 0 $((CARD_COUNT - 1))); do
+            FILENAME=$(yq ".cards[$i].filename" $CONFIG_FILE)
+            SVG_PATH="cards/${FILENAME}"
+            if [ ! -s "$SVG_PATH" ]; then
+              echo "✗ Validation failed: ${SVG_PATH} is missing or empty"
+              FAILED=1
+              continue
+            fi
+            if ! awk 'NF{exit ($1 !~ /^<svg/)}' "$SVG_PATH" || ! grep -q "<svg" "$SVG_PATH" || ! grep -q "</svg>" "$SVG_PATH"; then
+              echo "✗ Validation failed: ${SVG_PATH} is not a valid SVG"
+              head -n 10 "$SVG_PATH"
+              FAILED=1
+              continue
+            fi
+            if grep -q "Something went wrong!" "$SVG_PATH"; then
+              echo "✗ Validation failed: ${SVG_PATH} contains an error card"
+              head -n 20 "$SVG_PATH"
+              FAILED=1
+              continue
+            fi
+            echo "✓ Validated ${SVG_PATH}"
+          done
+          
+          if [ "$FAILED" -ne 0 ]; then
+            echo "One or more cards failed validation. Aborting deployment."
+            exit 1
+          fi
+          
+          echo "All cards generated and validated successfully"
           ls -lh cards/
           
       - name: Stop API server
@@ -137,23 +168,24 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           
-          # 在切换分支前保存配置文件内容到临时文件
+          # 在切换分支前保存配置文件、卡片和图标到临时目录
+          ORIG_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+          ORIG_SHA=$(git rev-parse HEAD)
           CONFIG_FILE=".github/cards-config.yml"
+          rm -rf /tmp/gh-pages-cards
+          mkdir -p /tmp/gh-pages-cards
+          cp cards/*.svg /tmp/gh-pages-cards/
           cp "$CONFIG_FILE" /tmp/cards-config.yml
           cp assets/docs/01.png /tmp/favicon.png
           
-          # 创建或切换到 gh-pages 分支
-          git fetch origin gh-pages 2>/dev/null || true
-          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
-            git checkout gh-pages
-            git pull origin gh-pages
-          else
-            git checkout --orphan gh-pages
-            git rm -rf .
-          fi
+          # 创建全新孤儿分支，使 gh-pages 永远只保留最新 1 条提交
+          git branch -D gh-pages-tmp 2>/dev/null || true
+          git checkout --orphan gh-pages-tmp
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fd
           
           # 复制生成的卡片和图标
-          cp -r cards/*.svg .
+          cp /tmp/gh-pages-cards/*.svg .
           cp /tmp/favicon.png favicon.png
           
           # 使用之前保存的配置文件
@@ -255,13 +287,18 @@ jobs:
           # 替换时间戳
           sed -i "s/TIMESTAMP_PLACEHOLDER/$(date +'%Y-%m-%d %H:%M:%S') 北京时间/" index.html
           
-          # 提交并推送
-          git add *.svg index.html favicon.png
-          git commit -m "Update cards - $(date +'%Y-%m-%d %H:%M:%S')" || echo "No changes to commit"
-          git push origin gh-pages
+          # 提交并强推到 gh-pages（单提交历史）
+          git add -- *.svg index.html favicon.png
+          git commit -m "Update cards - $(date +'%Y-%m-%d %H:%M:%S')"
+          git push --force origin HEAD:gh-pages
           
-          # 切换回 master 分支
-          git checkout master
+          # 切换回原分支并清理临时孤儿分支
+          if [ "$ORIG_BRANCH" = "HEAD" ]; then
+            git checkout -f "$ORIG_SHA"
+          else
+            git checkout -f "$ORIG_BRANCH"
+          fi
+          git branch -D gh-pages-tmp || true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -278,15 +315,26 @@ jobs:
           
           echo "## GitHub README Cards Generation" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**状态**: 卡片已生成并部署到 GitHub Pages" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "**状态**: 卡片已生成并部署到 GitHub Pages" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "**状态**: 卡片生成或校验失败（${{ job.status }}），已中止部署" >> $GITHUB_STEP_SUMMARY
+          fi
           echo "**执行时间**: $(date +'%Y-%m-%d %H:%M:%S') 北京时间" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
           echo "### 生成的卡片" >> $GITHUB_STEP_SUMMARY
-          echo "- GitHub 统计卡片" >> $GITHUB_STEP_SUMMARY
-          echo "- 语言统计卡片" >> $GITHUB_STEP_SUMMARY
-          echo "- Half-Beat-Player 项目卡片 (带技术栈)" >> $GITHUB_STEP_SUMMARY
-          echo "- tuan-chat-web 项目卡片 (带技术栈)" >> $GITHUB_STEP_SUMMARY
+          CONFIG_FILE=".github/cards-config.yml"
+          if [ -f "$CONFIG_FILE" ] && command -v yq >/dev/null 2>&1; then
+            CARD_COUNT=$(yq '.cards | length' "$CONFIG_FILE")
+            for i in $(seq 0 $((CARD_COUNT - 1))); do
+              NAME=$(yq ".cards[$i].name" "$CONFIG_FILE")
+              FILENAME=$(yq ".cards[$i].filename" "$CONFIG_FILE")
+              echo "- \`${NAME}\` ([${FILENAME}](${PAGES_URL}/${FILENAME}))" >> $GITHUB_STEP_SUMMARY
+            done
+          else
+            echo "- 无法读取配置文件 ${CONFIG_FILE}" >> $GITHUB_STEP_SUMMARY
+          fi
           echo "" >> $GITHUB_STEP_SUMMARY
           
           echo "### 使用方法" >> $GITHUB_STEP_SUMMARY

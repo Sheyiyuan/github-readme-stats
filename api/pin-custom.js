@@ -84,6 +84,13 @@ export default async (req, res) => {
 
         setCacheHeaders(res, cacheSeconds);
 
+        const parsedFixedHeight =
+            fixed_height !== undefined ? parseInt(fixed_height, 10) : NaN;
+        const validFixedHeight =
+            Number.isFinite(parsedFixedHeight) && parsedFixedHeight > 0
+                ? parsedFixedHeight
+                : null;
+
         return res.send(
             renderRepoCard(repoData, {
                 hide_border: parseBoolean(hide_border),
@@ -98,7 +105,7 @@ export default async (req, res) => {
                 locale: locale ? locale.toLowerCase() : null,
                 description_lines_count,
                 tech_stack, // 传递技术栈
-                fixed_height: fixed_height ? parseInt(fixed_height, 10) : null, // 传递固定高度
+                fixed_height: validFixedHeight, // 传递固定高度
             }),
         );
     } catch (err) {

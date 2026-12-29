@@ -44,71 +44,7 @@ cards:
       title_color: 3178C6
       text_color: 666666
 
-  # Half-Beat-Player 项目卡片（自定义版本，带技术栈）
-  - name: half-beat-player
-    filename: half-beat-player.svg
-    endpoint: /api/pin-custom/
-    params:
-      username: Sheyiyuan
-      repo: Half-Beat-Player
-      theme: transparent
-      hide_border: true
-      title_color: 3178C6
-      text_color: 666666
-      icon_color: 3178C6
-      show_owner: false
-      tech_stack: Wails,Go,React,TypeScript
-      description_lines_count: 3
-
-  # tuan-chat-web 项目卡片（自定义版本，带技术栈）
-  - name: tuan-chat-web
-    filename: tuan-chat-web.svg
-    endpoint: /api/pin-custom/
-    params:
-      username: starrybamboo
-      repo: tuan-chat-web
-      theme: transparent
-      hide_border: true
-      title_color: 3178C6
-      text_color: 666666
-      icon_color: 3178C6
-      show_owner: false
-      tech_stack: React,TypeScript,Vite
-      description_lines_count: 3
-
-  # Anan-s-Sketchbook-Chat-Box 项目卡片（自定义版本，带技术栈）
-  - name: anan-s-sketchbook-chat-box
-    filename: anan-s-sketchbook-chat-box.svg
-    endpoint: /api/pin-custom/
-    params:
-      username: Sheyiyuan
-      repo: Anan-s-Sketchbook-Chat-Box
-      theme: transparent
-      hide_border: true
-      title_color: 3178C6
-      text_color: 666666
-      icon_color: 3178C6
-      show_owner: false
-      tech_stack: Python
-      description_lines_count: 3
-
-  # ShyeriMeme 项目卡片（自定义版本，带技术栈）
-  - name: shyerimeme
-    filename: shyerimeme.svg
-    endpoint: /api/pin-custom/
-    params:
-      username: Sheyiyuan
-      repo: ShyeriMeme
-      theme: transparent
-      hide_border: true
-      title_color: 3178C6
-      text_color: 666666
-      icon_color: 3178C6
-      show_owner: false
-      tech_stack: FastAPI,Python,Vue
-      description_lines_count: 3
-
-  # Half-Pi 项目卡片（自定义版本，带技术栈）
+  # half-pi 项目卡片（自定义版本，带技术栈）
   - name: half-pi
     filename: half-pi.svg
     endpoint: /api/pin-custom/
@@ -121,8 +57,94 @@ cards:
       text_color: 666666
       icon_color: 3178C6
       show_owner: false
-      tech_stack: Go
+      tech_stack: Rust,Go,TypeScript
       description_lines_count: 3
+      fixed_height: 180
+
+  # zero-beat 项目卡片（自定义版本，带技术栈）
+  - name: zero-beat
+    filename: zero-beat.svg
+    endpoint: /api/pin-custom/
+    params:
+      username: Sheyiyuan
+      repo: zero-beat
+      theme: transparent
+      hide_border: true
+      title_color: 3178C6
+      text_color: 666666
+      icon_color: 3178C6
+      show_owner: false
+      tech_stack: Go,Flutter,TypeScript
+      description_lines_count: 3
+      fixed_height: 180
+
+  # well-laid-plans 项目卡片（自定义版本，带技术栈）
+  - name: well-laid-plans
+    filename: well-laid-plans.svg
+    endpoint: /api/pin-custom/
+    params:
+      username: Sheyiyuan
+      repo: well-laid-plans
+      theme: transparent
+      hide_border: true
+      title_color: 3178C6
+      text_color: 666666
+      icon_color: 3178C6
+      show_owner: false
+      tech_stack: TypeScript,Go,Cloudflare
+      description_lines_count: 3
+      fixed_height: 180
+
+  # skypath 项目卡片（自定义版本，带技术栈）
+  - name: skypath
+    filename: skypath.svg
+    endpoint: /api/pin-custom/
+    params:
+      username: Sheyiyuan
+      repo: skypath
+      theme: transparent
+      hide_border: true
+      title_color: 3178C6
+      text_color: 666666
+      icon_color: 3178C6
+      show_owner: false
+      tech_stack: Rust,Wayland,GTK4
+      description_lines_count: 3
+      fixed_height: 180
+
+  # dsh-reversume 项目卡片（自定义版本，带技术栈）
+  - name: dsh-reversume
+    filename: dsh-reversume.svg
+    endpoint: /api/pin-custom/
+    params:
+      username: Sheyiyuan
+      repo: dsh-reversume
+      theme: transparent
+      hide_border: true
+      title_color: 3178C6
+      text_color: 666666
+      icon_color: 3178C6
+      show_owner: false
+      tech_stack: "TypeScript,Typst,AI Copilot"
+      description_lines_count: 3
+      fixed_height: 180
+
+  # narra-table-web 项目卡片（自定义版本，带技术栈）
+  - name: narra-table-web
+    filename: narra-table-web.svg
+    endpoint: /api/pin-custom/
+    params:
+      username: Narra-Table
+      repo: narra-table-web
+      theme: transparent
+      hide_border: true
+      title_color: 3178C6
+      text_color: 666666
+      icon_color: 3178C6
+      show_owner: true
+      tech_stack: TypeScript,React,Go
+      description_lines_count: 3
+      fixed_height: 180
 
   # 贡献活跃图
   - name: contributions
